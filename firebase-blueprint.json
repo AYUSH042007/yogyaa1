@@ -1,0 +1,311 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Student account record, complete onboarding profile, saved bookmarks, checklist, and ID verification metadata",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "fullName": { "type": "string", "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 15 },
+        "dob": { "type": "string", "maxLength": 20 },
+        "fatherName": { "type": "string", "maxLength": 100 },
+        "profileComplete": { "type": "boolean" },
+        "onboardingStep": { "type": "number" },
+        "deadlineAlerts": { "type": "boolean" },
+        "idVerification": {
+          "type": "object",
+          "properties": {
+            "status": { "type": "string", "enum": ["Unsubmitted", "Pending", "Verified", "Rejected"] },
+            "idType": { "type": "string", "enum": ["government_id", "college_id", "school_id"] },
+            "documentId": { "type": "string" },
+            "fileName": { "type": "string" },
+            "submittedAt": { "type": "string" },
+            "reviewedAt": { "type": "string" },
+            "reviewedBy": { "type": "string" },
+            "rejectionReason": { "type": "string" }
+          }
+        },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["uid", "fullName", "email"]
+    },
+    "UserDocumentVaultItem": {
+      "title": "UserDocumentVaultItem",
+      "description": "Client-side converted JPEG (<= 250 KB / 256000 bytes) stored in student's private document vault with optional staff note",
+      "type": "object",
+      "properties": {
+        "docId": { "type": "string", "maxLength": 128 },
+        "docName": { "type": "string", "maxLength": 120 },
+        "fileName": { "type": "string", "maxLength": 160 },
+        "originalMimeType": { "type": "string", "maxLength": 80 },
+        "mimeType": { "type": "string", "enum": ["image/jpeg"] },
+        "jpegDataUrl": { "type": "string", "maxLength": 380000 },
+        "sizeBytes": { "type": "number", "description": "Compressed JPEG size in bytes (<= 256000)" },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "idType": { "type": "string", "enum": ["government_id", "college_id", "school_id"] },
+        "uploadedAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "staffNote": { "type": "string", "maxLength": 600 },
+        "staffNoteBy": { "type": "string", "maxLength": 120 },
+        "staffNoteAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["docId", "docName", "fileName", "originalMimeType", "mimeType", "jpegDataUrl", "sizeBytes", "width", "height", "uploadedAt", "updatedAt"]
+    },
+    "UserNotification": {
+      "title": "UserNotification",
+      "description": "Private student notifications (staff grievance replies, ID verification decisions)",
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "enum": ["grievance", "verification", "deadline", "system"] },
+        "title": { "type": "string", "maxLength": 160 },
+        "body": { "type": "string", "maxLength": 2000 },
+        "link": { "type": "string", "maxLength": 200 },
+        "urgency": { "type": "string", "enum": ["info", "success", "warning", "danger", "pending"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["kind", "title", "body", "read", "createdAt"]
+    },
+    "GrievanceTicket": {
+      "title": "GrievanceTicket",
+      "description": "Private full grievance record readable only by staff admins (or the submitting student if logged in)",
+      "type": "object",
+      "properties": {
+        "ticketId": { "type": "string", "maxLength": 32 },
+        "name": { "type": "string", "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 120 },
+        "emailHash": { "type": "string", "maxLength": 128 },
+        "phone": { "type": "string", "maxLength": 15 },
+        "subject": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["Open", "In progress", "Resolved"] },
+        "replies": { "type": "array" },
+        "uid": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["ticketId", "name", "email", "emailHash", "phone", "subject", "message", "status", "replies", "createdAt", "updatedAt"]
+    },
+    "GrievanceStatusDoc": {
+      "title": "GrievanceStatusDoc",
+      "description": "Minimal ticket status & latest reply lookup doc readable by exact ticketId + email hash verification",
+      "type": "object",
+      "properties": {
+        "ticketId": { "type": "string", "maxLength": 32 },
+        "emailHash": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["Open", "In progress", "Resolved"] },
+        "subject": { "type": "string", "maxLength": 160 },
+        "latestReply": { "type": "string", "maxLength": 2000 },
+        "latestReplyAt": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["ticketId", "emailHash", "status", "subject", "latestReply", "createdAt", "updatedAt"]
+    },
+    "GrievanceRateLimitDoc": {
+      "title": "GrievanceRateLimitDoc",
+      "description": "Write-only 60s serverTimestamp cooldown tracker keyed by email SHA-256 hash",
+      "type": "object",
+      "properties": {
+        "lastSubmittedAt": { "type": "string" }
+      },
+      "required": ["lastSubmittedAt"]
+    },
+    "ScholarshipDoc": {
+      "title": "ScholarshipDoc",
+      "description": "Scholarship listing managed by admins and matched for students",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 300 },
+        "provider": { "type": "string", "enum": ["Central", "West Bengal", "Private", "Fellowship", "Other"] },
+        "publishStatus": { "type": "string", "enum": ["Draft", "Published", "Closed"] },
+        "featured": { "type": "boolean" },
+        "isDeleted": { "type": "boolean" },
+        "amount": { "type": "string", "maxLength": 120 },
+        "amountValue": { "type": "number" },
+        "deadline": { "type": "string", "maxLength": 30 }
+      },
+      "required": ["id", "name", "provider", "publishStatus", "isDeleted"]
+    },
+    "AdminDoc": {
+      "title": "AdminDoc",
+      "description": "Server-managed staff administrator profile",
+      "type": "object",
+      "properties": {
+        "slot": { "type": "string", "enum": ["slot1", "slot2", "slot3"] },
+        "email": { "type": "string", "maxLength": 120 },
+        "fullName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["slot", "email", "fullName", "createdAt"]
+    },
+    "AdminSlotDoc": {
+      "title": "AdminSlotDoc",
+      "description": "Fixed seat slot claiming one of 3 staff admin seats",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" }
+      },
+      "required": ["uid"]
+    },
+    "AdminConfigDoc": {
+      "title": "AdminConfigDoc",
+      "description": "Site configuration document",
+      "type": "object",
+      "properties": {
+        "allowedEmails": { "type": "array" }
+      },
+      "required": ["allowedEmails"]
+    },
+    "ActivityLogDoc": {
+      "title": "ActivityLogDoc",
+      "description": "Immutable admin audit trail log entry",
+      "type": "object",
+      "properties": {
+        "adminUid": { "type": "string" },
+        "adminEmail": { "type": "string", "maxLength": 120 },
+        "action": { "type": "string", "maxLength": 40 },
+        "scholarshipId": { "type": "string", "maxLength": 128 },
+        "changedFields": { "type": "object" },
+        "timestamp": { "type": "string" }
+      },
+      "required": ["adminUid", "adminEmail", "action", "scholarshipId", "timestamp"]
+    },
+    "SearchQueryDoc": {
+      "title": "SearchQueryDoc",
+      "description": "Student scholarship search and category filter telemetry entry",
+      "type": "object",
+      "properties": {
+        "queryText": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 60 },
+        "categories": { "type": "array" },
+        "filterSource": { "type": "string", "enum": ["search", "category_filter", "home_quick_category"] },
+        "lang": { "type": "string", "enum": ["en", "hi", "bn"] },
+        "uid": { "type": "string" },
+        "resultCount": { "type": "number" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["queryText", "category", "categories", "filterSource", "lang", "resultCount", "createdAt"]
+    },
+    "SiteSettingsConfig": {
+      "title": "SiteSettingsConfig",
+      "description": "Public site footer contact details, social links, DPDP/scam notices, and localized brand strings (config/siteSettings)",
+      "type": "object",
+      "properties": {
+        "brandTagline": { "type": "object" },
+        "schemeCountText": { "type": "object" },
+        "address": { "type": "string", "maxLength": 999 },
+        "phone": { "type": "string", "maxLength": 999 },
+        "altPhone": { "type": "string", "maxLength": 999 },
+        "email": { "type": "string", "maxLength": 999 },
+        "officeHours": { "type": "object" },
+        "mapLink": { "type": "string", "maxLength": 999 },
+        "whatsapp": { "type": "string", "maxLength": 999 },
+        "social": { "type": "object" },
+        "dpdpNotice": { "type": "object" },
+        "scamWarning": { "type": "object" },
+        "copyrightText": { "type": "object" },
+        "newsletterEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": [
+        "brandTagline",
+        "schemeCountText",
+        "address",
+        "phone",
+        "altPhone",
+        "email",
+        "officeHours",
+        "mapLink",
+        "whatsapp",
+        "social",
+        "dpdpNotice",
+        "scamWarning",
+        "copyrightText",
+        "newsletterEnabled"
+      ]
+    },
+    "FooterLinksConfig": {
+      "title": "FooterLinksConfig",
+      "description": "Dynamic footer columns and links in EN/HI/BN (config/footerLinks)",
+      "type": "object",
+      "properties": {
+        "columns": { "type": "array" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["columns"]
+    },
+    "FaqItem": {
+      "title": "FaqItem",
+      "description": "Localized homepage FAQ item managed by staff",
+      "type": "object",
+      "properties": {
+        "question": { "type": "object" },
+        "answer": { "type": "object" },
+        "order": { "type": "number" },
+        "visible": { "type": "boolean" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["question", "answer", "order", "visible"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Private student account & profile record (owner write, admin read + ID review)"
+    },
+    "/users/{userId}/documents/{docId}": {
+      "schema": "UserDocumentVaultItem",
+      "description": "Student uploaded compressed JPEG documents (<= 250 KB); owner write (excluding staffNote fields), admin read + staffNote feedback"
+    },
+    "/users/{userId}/notifications/{notifId}": {
+      "schema": "UserNotification",
+      "description": "Private student notifications (admin/owner create, owner read/mark-read/delete)"
+    },
+    "/grievances/{ticketId}": {
+      "schema": "GrievanceTicket",
+      "description": "Private grievance box tickets (validated create, admin read/reply/status update)"
+    },
+    "/grievanceStatus/{ticketId}": {
+      "schema": "GrievanceStatusDoc",
+      "description": "Minimal public status + latest reply doc looked up by exact ticketId (list disabled)"
+    },
+    "/grievanceRateLimits/{emailHash}": {
+      "schema": "GrievanceRateLimitDoc",
+      "description": "60-second cooldown lock per emailHash for grievance creation"
+    },
+    "/scholarships/{scholarshipId}": {
+      "schema": "ScholarshipDoc",
+      "description": "Scholarship schemes (published readable by students, admin writable)"
+    },
+    "/adminSlots/{slotId}": {
+      "schema": "AdminSlotDoc",
+      "description": "Fixed 3 staff seat slots (slot1, slot2, slot3)"
+    },
+    "/admins/{adminUid}": {
+      "schema": "AdminDoc",
+      "description": "Authorized admin accounts (first-3-wins writeBatch)"
+    },
+    "/config/{configId}": {
+      "schema": "AdminConfigDoc",
+      "description": "Site configuration docs (siteSettings and footerLinks are public read, other docs private to admins)"
+    },
+    "/faqs/{faqId}": {
+      "schema": "FaqItem",
+      "description": "Homepage FAQs readable by everyone and editable by admins"
+    },
+    "/activityLogs/{logId}": {
+      "schema": "ActivityLogDoc",
+      "description": "Append-only audit trail for scholarship & admin events"
+    },
+    "/searchQueries/{queryId}": {
+      "schema": "SearchQueryDoc",
+      "description": "User search & category filter telemetry readable by admins"
+    }
+  }
+}

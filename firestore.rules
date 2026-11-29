@@ -1,0 +1,357 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() { return request.auth != null; }
+    function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
+    function isAdmin() { return isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTicketId(id) {
+      return id is string && id.matches('^YG-[0-9]{4}-[A-Z0-9]{6}$');
+    }
+
+    function isValidAdminCreate(data, uid) {
+      return data.keys().hasAll(['slot', 'email', 'fullName', 'createdAt'])
+        && data.keys().hasOnly(['slot', 'email', 'fullName', 'createdAt'])
+        && data.slot in ['slot1', 'slot2', 'slot3']
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100
+        && data.createdAt == request.time
+        && getAfter(/databases/$(database)/documents/adminSlots/$(data.slot)).data.uid == uid;
+    }
+
+    function isValidUploadedDoc(data, docId) {
+      return data.keys().hasAll([
+          'docId', 'docName', 'fileName', 'originalMimeType', 'mimeType',
+          'jpegDataUrl', 'sizeBytes', 'width', 'height', 'uploadedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'docId', 'docName', 'fileName', 'originalMimeType', 'mimeType',
+          'jpegDataUrl', 'sizeBytes', 'width', 'height', 'idType', 'uploadedAt', 'updatedAt',
+          'staffNote', 'staffNoteBy', 'staffNoteAt'
+        ])
+        && data.docId == docId
+        && data.docName is string && data.docName.size() >= 1 && data.docName.size() <= 120
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 160
+        && data.originalMimeType is string && data.originalMimeType.size() >= 1 && data.originalMimeType.size() <= 80
+        && data.mimeType == 'image/jpeg'
+        && data.sizeBytes is int && data.sizeBytes > 0 && data.sizeBytes <= 256000
+        && data.width is int && data.width > 0 && data.width <= 4000
+        && data.height is int && data.height > 0 && data.height <= 4000
+        && data.jpegDataUrl is string && data.jpegDataUrl.size() >= 20 && data.jpegDataUrl.size() <= 380000
+        && (!('idType' in data) || data.idType in ['government_id', 'college_id', 'school_id'])
+        && data.uploadedAt is string && data.uploadedAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 40
+        && (!('staffNote' in data) || (data.staffNote is string && data.staffNote.size() <= 600))
+        && (!('staffNoteBy' in data) || (data.staffNoteBy is string && data.staffNoteBy.size() <= 120))
+        && (!('staffNoteAt' in data) || (data.staffNoteAt is string && data.staffNoteAt.size() <= 40));
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['kind', 'title', 'body', 'read', 'createdAt'])
+        && data.keys().hasOnly(['kind', 'title', 'body', 'link', 'urgency', 'read', 'createdAt'])
+        && data.kind in ['grievance', 'verification', 'deadline', 'system']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 2000
+        && (!('link' in data) || (data.link is string && data.link.size() <= 200))
+        && (!('urgency' in data) || data.urgency in ['info', 'success', 'warning', 'danger', 'pending'])
+        && data.read is bool
+        && data.createdAt == request.time;
+    }
+
+    function isValidGrievanceCreate(data, ticketId) {
+      return data.keys().hasAll([
+          'ticketId', 'name', 'email', 'emailHash', 'phone',
+          'subject', 'message', 'status', 'replies', 'uid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ticketId', 'name', 'email', 'emailHash', 'phone',
+          'subject', 'message', 'status', 'replies', 'uid', 'createdAt', 'updatedAt'
+        ])
+        && data.ticketId == ticketId
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
+        && data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && data.emailHash is string && data.emailHash.size() >= 16 && data.emailHash.size() <= 128
+        && data.emailHash.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.phone is string && data.phone.matches('^[6-9][0-9]{9}$')
+        && data.subject is string && data.subject.size() >= 3 && data.subject.size() <= 160
+        && data.message is string && data.message.size() >= 10 && data.message.size() <= 2000
+        && data.status == 'Open'
+        && data.replies is list && data.replies.size() == 0
+        && (data.uid == null || (isSignedIn() && data.uid == request.auth.uid))
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function isValidGrievanceStatusCreate(data, ticketId) {
+      return data.keys().hasAll([
+          'ticketId', 'emailHash', 'status', 'subject',
+          'latestReply', 'latestReplyAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ticketId', 'emailHash', 'status', 'subject',
+          'latestReply', 'latestReplyAt', 'createdAt', 'updatedAt'
+        ])
+        && data.ticketId == ticketId
+        && data.emailHash is string && data.emailHash.size() >= 16 && data.emailHash.size() <= 128
+        && data.status == 'Open'
+        && data.subject is string && data.subject.size() >= 3 && data.subject.size() <= 160
+        && data.latestReply == ''
+        && data.latestReplyAt == null
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function isValidSearchQuery(data) {
+      return data.keys().hasAll(['queryText', 'category', 'categories', 'filterSource', 'lang', 'resultCount', 'createdAt'])
+        && data.keys().hasOnly(['queryText', 'category', 'categories', 'filterSource', 'lang', 'uid', 'resultCount', 'createdAt'])
+        && data.queryText is string && data.queryText.size() <= 120
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && data.categories is list && data.categories.size() >= 1 && data.categories.size() <= 5
+        && data.categories[0] is string && data.categories[0].size() >= 1 && data.categories[0].size() <= 60
+        && data.filterSource in ['search', 'category_filter', 'home_quick_category']
+        && data.lang in ['en', 'hi', 'bn']
+        && data.resultCount is int && data.resultCount >= 0 && data.resultCount <= 10000
+        && data.createdAt == request.time
+        && (!('uid' in data) || data.uid == null || (isSignedIn() && data.uid == request.auth.uid));
+    }
+
+    function isShortString(val) {
+      return val is string && val.size() < 1000;
+    }
+
+    function isLocalizedMap(m) {
+      return m is map
+        && m.keys().hasAll(['en', 'hi', 'bn'])
+        && m.keys().hasOnly(['en', 'hi', 'bn'])
+        && isShortString(m.en)
+        && isShortString(m.hi)
+        && isShortString(m.bn);
+    }
+
+    function isOptionalHttpsUrl(val) {
+      return val is string && val.size() < 1000 && (val == '' || val.matches('^https://.*'));
+    }
+
+    function isOptionalPhone(val) {
+      return val is string && val.size() < 1000 && (val == '' || val.matches('^[6-9][0-9]{9}$'));
+    }
+
+    function isOptionalWhatsapp(val) {
+      return val is string && val.size() < 1000
+        && (val == '' || val.matches('^https://.*') || val.matches('^[6-9][0-9]{9}$'));
+    }
+
+    function isValidSiteSettings(data) {
+      return data.keys().hasAll([
+          'brandTagline', 'schemeCountText', 'address', 'phone', 'altPhone',
+          'email', 'officeHours', 'mapLink', 'whatsapp', 'social',
+          'dpdpNotice', 'scamWarning', 'copyrightText', 'newsletterEnabled'
+        ])
+        && data.keys().hasOnly([
+          'brandTagline', 'schemeCountText', 'address', 'phone', 'altPhone',
+          'email', 'officeHours', 'mapLink', 'whatsapp', 'social',
+          'dpdpNotice', 'scamWarning', 'copyrightText', 'newsletterEnabled', 'updatedAt'
+        ])
+        && isLocalizedMap(data.brandTagline)
+        && data.brandTagline.en.size() >= 1
+        && isLocalizedMap(data.schemeCountText)
+        && isShortString(data.address)
+        && isOptionalPhone(data.phone)
+        && isOptionalPhone(data.altPhone)
+        && isShortString(data.email)
+        && (data.email == '' || data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$'))
+        && isLocalizedMap(data.officeHours)
+        && isOptionalHttpsUrl(data.mapLink)
+        && isOptionalWhatsapp(data.whatsapp)
+        && data.social is map
+        && data.social.keys().hasAll(['instagram', 'youtube', 'telegram', 'linkedin', 'x'])
+        && data.social.keys().hasOnly(['instagram', 'youtube', 'telegram', 'linkedin', 'x'])
+        && isOptionalHttpsUrl(data.social.instagram)
+        && isOptionalHttpsUrl(data.social.youtube)
+        && isOptionalHttpsUrl(data.social.telegram)
+        && isOptionalHttpsUrl(data.social.linkedin)
+        && isOptionalHttpsUrl(data.social.x)
+        && isLocalizedMap(data.dpdpNotice)
+        && isLocalizedMap(data.scamWarning)
+        && isLocalizedMap(data.copyrightText)
+        && data.newsletterEnabled is bool;
+    }
+
+    function isValidFooterLinks(data) {
+      return data.keys().hasAll(['columns'])
+        && data.keys().hasOnly(['columns', 'updatedAt'])
+        && data.columns is list
+        && data.columns.size() <= 10;
+    }
+
+    function isValidFaq(data) {
+      return data.keys().hasAll(['question', 'answer', 'order', 'visible'])
+        && data.keys().hasOnly(['question', 'answer', 'order', 'visible', 'updatedAt'])
+        && isLocalizedMap(data.question)
+        && data.question.en.size() >= 1
+        && isLocalizedMap(data.answer)
+        && data.answer.en.size() >= 1
+        && data.order is int && data.order >= 0 && data.order <= 500
+        && data.visible is bool;
+    }
+
+    match /adminSlots/{slot} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if slot in ['slot1', 'slot2', 'slot3'] && isSignedIn()
+        && request.resource.data.keys().hasOnly(['uid']) && request.resource.data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/admins/$(request.auth.uid)).data.slot == slot;
+      allow update, delete: if false;
+    }
+
+    match /admins/{uid} {
+      allow create: if isSignedIn() && isValidId(uid) && request.auth.uid == uid
+        && isValidAdminCreate(request.resource.data, uid);
+      allow get: if isValidId(uid) && isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow update, delete: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isOwner(userId)
+        && request.resource.data.uid == userId
+        && (!('idVerification' in request.resource.data)
+          || request.resource.data.idVerification.status in ['Unsubmitted', 'Pending']);
+      allow update: if isValidId(userId) && (
+        (isOwner(userId)
+          && request.resource.data.uid == resource.data.uid
+          && (!('idVerification' in request.resource.data)
+            || request.resource.data.idVerification.status in ['Unsubmitted', 'Pending']
+            || (('idVerification' in resource.data) && request.resource.data.idVerification == resource.data.idVerification)))
+        || (isAdmin()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['idVerification', 'updatedAt'])
+          && request.resource.data.idVerification is map
+          && request.resource.data.idVerification.status in ['Verified', 'Rejected', 'Pending']
+          && request.resource.data.updatedAt == request.time)
+      );
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /documents/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(docId) && isOwner(userId)
+          && isValidUploadedDoc(request.resource.data, docId)
+          && !('staffNote' in request.resource.data)
+          && !('staffNoteBy' in request.resource.data)
+          && !('staffNoteAt' in request.resource.data);
+        allow update: if isValidId(userId) && isValidId(docId)
+          && isValidUploadedDoc(request.resource.data, docId)
+          && (
+            (isOwner(userId)
+              && !('staffNote' in request.resource.data)
+              && !('staffNoteBy' in request.resource.data)
+              && !('staffNoteAt' in request.resource.data))
+            || (isAdmin()
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['staffNote', 'staffNoteBy', 'staffNoteAt', 'updatedAt'])
+              && 'staffNote' in request.resource.data && request.resource.data.staffNote is string && request.resource.data.staffNote.size() >= 1 && request.resource.data.staffNote.size() <= 600
+              && 'staffNoteBy' in request.resource.data && request.resource.data.staffNoteBy is string && request.resource.data.staffNoteBy.size() >= 1 && request.resource.data.staffNoteBy.size() <= 120
+              && 'staffNoteAt' in request.resource.data && request.resource.data.staffNoteAt is string && request.resource.data.staffNoteAt.size() >= 1 && request.resource.data.staffNoteAt.size() <= 40)
+          );
+        allow delete: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+      }
+
+      match /notifications/{notifId} {
+        allow get: if isValidId(userId) && isValidId(notifId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(notifId) && (isAdmin() || isOwner(userId))
+          && isValidNotification(request.resource.data);
+        allow update: if isValidId(userId) && isValidId(notifId) && isOwner(userId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+          && request.resource.data.read is bool;
+        allow delete: if isValidId(userId) && isValidId(notifId) && isOwner(userId);
+      }
+    }
+
+    match /grievances/{ticketId} {
+      allow get: if isValidTicketId(ticketId) && (isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isValidTicketId(ticketId)
+        && isValidGrievanceCreate(request.resource.data, ticketId)
+        && getAfter(/databases/$(database)/documents/grievanceStatus/$(ticketId)).data.emailHash == request.resource.data.emailHash
+        && existsAfter(/databases/$(database)/documents/grievanceRateLimits/$(request.resource.data.emailHash));
+      allow update: if isValidTicketId(ticketId) && isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'replies', 'updatedAt'])
+        && request.resource.data.status in ['Open', 'In progress', 'Resolved']
+        && request.resource.data.replies is list && request.resource.data.replies.size() <= 50
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /grievanceStatus/{ticketId} {
+      allow get: if isValidTicketId(ticketId);
+      allow list: if false;
+      allow create: if isValidTicketId(ticketId)
+        && isValidGrievanceStatusCreate(request.resource.data, ticketId)
+        && getAfter(/databases/$(database)/documents/grievances/$(ticketId)).data.emailHash == request.resource.data.emailHash;
+      allow update: if isValidTicketId(ticketId) && isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'latestReply', 'latestReplyAt', 'updatedAt'])
+        && request.resource.data.status in ['Open', 'In progress', 'Resolved']
+        && request.resource.data.latestReply is string && request.resource.data.latestReply.size() <= 2000
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /grievanceRateLimits/{emailHash} {
+      allow read: if false;
+      allow create: if isValidId(emailHash) && emailHash.size() >= 16
+        && request.resource.data.keys().hasOnly(['lastSubmittedAt'])
+        && request.resource.data.lastSubmittedAt == request.time;
+      allow update: if isValidId(emailHash) && emailHash.size() >= 16
+        && request.resource.data.keys().hasOnly(['lastSubmittedAt'])
+        && request.resource.data.lastSubmittedAt == request.time
+        && request.time >= resource.data.lastSubmittedAt + duration.value(60, 's');
+      allow delete: if false;
+    }
+
+    match /scholarships/{id} {
+      allow read: if true;
+      allow write: if isAdmin() && isValidId(id);
+    }
+
+    match /config/{doc} {
+      allow read: if doc in ['siteSettings', 'footerLinks'] || isAdmin();
+      allow create, update: if isAdmin() && doc in ['siteSettings', 'footerLinks'] && (
+        (doc == 'siteSettings' && isValidSiteSettings(request.resource.data))
+        || (doc == 'footerLinks' && isValidFooterLinks(request.resource.data))
+      );
+      allow delete: if false;
+    }
+
+    match /faqs/{id} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidId(id) && isValidFaq(request.resource.data);
+      allow delete: if isAdmin() && isValidId(id);
+    }
+
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    match /activityLogs/{logId} {
+      allow get, create: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+      allow update, delete: if false;
+    }
+
+    match /searchQueries/{queryId} {
+      allow read: if isAdmin();
+      allow create: if isValidId(queryId) && isValidSearchQuery(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    match /{document=**} { allow read, write: if false; }
+  }
+}
