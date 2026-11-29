@@ -403,7 +403,7 @@ export default function App() {
     return (
       <LanguageProvider>
         <ToastProvider>
-          <BrowserRouter>
+          <BrowserRouter basename={import.meta.env.BASE_URL}>
             <Suspense fallback={<RouteSkeletonFallback />}>
               <FirebaseSetupPage unconfiguredGate />
             </Suspense>
@@ -418,7 +418,7 @@ export default function App() {
       <AppProvider>
         <NotificationProvider>
           <ToastProvider>
-            <BrowserRouter>
+            <BrowserRouter basename={import.meta.env.BASE_URL}>
               <ScrollToTop />
               <AppHistoryGuard />
               <AppShell />
